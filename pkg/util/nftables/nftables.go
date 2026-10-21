@@ -47,6 +47,15 @@ func NewWithConn(conn *nftables.Conn) Interface {
 }
 
 func (r *runner) SyncRules(cidrs []string, redirectPort int) error {
+	ipNets := make([]*net.IPNet, 0, len(cidrs))
+	for _, cidr := range cidrs {
+		_, ipNet, err := net.ParseCIDR(cidr)
+		if err != nil {
+			return err
+		}
+		ipNets = append(ipNets, ipNet)
+	}
+
 	table := r.conn.AddTable(&nftables.Table{
 		Name:   tableName,
 		Family: nftables.TableFamilyIPv4,
@@ -63,11 +72,7 @@ func (r *runner) SyncRules(cidrs []string, redirectPort int) error {
 		Priority: nftables.ChainPriorityNATDest,
 	})
 
-	for _, cidr := range cidrs {
-		_, ipNet, err := net.ParseCIDR(cidr)
-		if err != nil {
-			return err
-		}
+	for _, ipNet := range ipNets {
 		r.conn.AddRule(redirectRule(table, chain, ipNet, redirectPort))
 	}
 
