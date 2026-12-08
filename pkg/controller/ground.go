@@ -76,6 +76,9 @@ type GroundControl struct {
 
 	Logger      log.Logger
 	threadiness int
+
+	// etcdBackupURL returns the URL of a kluster's etcd backup sidecar, if set (for tests)
+	etcdBackupURL func(*v1.Kluster) string
 }
 
 var (
@@ -457,6 +460,10 @@ func (op *GroundControl) handler(key string) error {
 				}
 			}
 
+		case models.KlusterPhaseFreezing:
+			return op.freezeKluster(kluster)
+		case models.KlusterPhaseUnfreezing:
+			return op.unfreezeKluster(kluster)
 		case models.KlusterPhaseTerminating:
 			{
 				// Wait until all other finalizers are done.
