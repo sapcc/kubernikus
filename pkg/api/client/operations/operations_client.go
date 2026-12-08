@@ -32,6 +32,8 @@ type ClientOption func(*runtime.ClientOperation)
 type ClientService interface {
 	CreateCluster(params *CreateClusterParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*CreateClusterCreated, error)
 
+	FreezeCluster(params *FreezeClusterParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*FreezeClusterAccepted, error)
+
 	GetAuthCallback(params *GetAuthCallbackParams, opts ...ClientOption) (*GetAuthCallbackOK, error)
 
 	GetAuthLogin(params *GetAuthLoginParams, opts ...ClientOption) error
@@ -52,6 +54,8 @@ type ClientService interface {
 
 	GetOpenstackMetadata(params *GetOpenstackMetadataParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*GetOpenstackMetadataOK, error)
 
+	HandoverCluster(params *HandoverClusterParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*HandoverClusterOK, error)
+
 	Info(params *InfoParams, opts ...ClientOption) (*InfoOK, error)
 
 	ListAPIVersions(params *ListAPIVersionsParams, opts ...ClientOption) (*ListAPIVersionsOK, error)
@@ -61,6 +65,8 @@ type ClientService interface {
 	ShowCluster(params *ShowClusterParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*ShowClusterOK, error)
 
 	TerminateCluster(params *TerminateClusterParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*TerminateClusterAccepted, error)
+
+	UnfreezeCluster(params *UnfreezeClusterParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*UnfreezeClusterAccepted, error)
 
 	UpdateCluster(params *UpdateClusterParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*UpdateClusterOK, error)
 
@@ -102,6 +108,46 @@ func (a *Client) CreateCluster(params *CreateClusterParams, authInfo runtime.Cli
 	}
 	// unexpected success response
 	unexpectedSuccess := result.(*CreateClusterDefault)
+	return nil, runtime.NewAPIError("unexpected success response: content available as default response in error", unexpectedSuccess, unexpectedSuccess.Code())
+}
+
+/*
+FreezeCluster stops the specified cluster at a final etcd snapshot
+
+Takes a final full etcd snapshot of a running cluster without nodes and scales its control plane and etcd to zero. The cluster goes from phase Freezing to Frozen, and status.freeze records the snapshot.
+*/
+func (a *Client) FreezeCluster(params *FreezeClusterParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*FreezeClusterAccepted, error) {
+	// TODO: Validate the params before sending
+	if params == nil {
+		params = NewFreezeClusterParams()
+	}
+	op := &runtime.ClientOperation{
+		ID:                 "FreezeCluster",
+		Method:             "POST",
+		PathPattern:        "/api/v1/clusters/{name}/freeze",
+		ProducesMediaTypes: []string{"application/json"},
+		ConsumesMediaTypes: []string{"application/json"},
+		Schemes:            []string{"https"},
+		Params:             params,
+		Reader:             &FreezeClusterReader{formats: a.formats},
+		AuthInfo:           authInfo,
+		Context:            params.Context,
+		Client:             params.HTTPClient,
+	}
+	for _, opt := range opts {
+		opt(op)
+	}
+
+	result, err := a.transport.Submit(op)
+	if err != nil {
+		return nil, err
+	}
+	success, ok := result.(*FreezeClusterAccepted)
+	if ok {
+		return success, nil
+	}
+	// unexpected success response
+	unexpectedSuccess := result.(*FreezeClusterDefault)
 	return nil, runtime.NewAPIError("unexpected success response: content available as default response in error", unexpectedSuccess, unexpectedSuccess.Code())
 }
 
@@ -478,6 +524,46 @@ func (a *Client) GetOpenstackMetadata(params *GetOpenstackMetadataParams, authIn
 }
 
 /*
+HandoverCluster marks the specified frozen cluster as handed over
+
+Marks a frozen cluster as handed over to another control plane. This can't be undone: the cluster can no longer be unfrozen, and terminating it keeps its volumes, load balancers and volume snapshots.
+*/
+func (a *Client) HandoverCluster(params *HandoverClusterParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*HandoverClusterOK, error) {
+	// TODO: Validate the params before sending
+	if params == nil {
+		params = NewHandoverClusterParams()
+	}
+	op := &runtime.ClientOperation{
+		ID:                 "HandoverCluster",
+		Method:             "POST",
+		PathPattern:        "/api/v1/clusters/{name}/handover",
+		ProducesMediaTypes: []string{"application/json"},
+		ConsumesMediaTypes: []string{"application/json"},
+		Schemes:            []string{"https"},
+		Params:             params,
+		Reader:             &HandoverClusterReader{formats: a.formats},
+		AuthInfo:           authInfo,
+		Context:            params.Context,
+		Client:             params.HTTPClient,
+	}
+	for _, opt := range opts {
+		opt(op)
+	}
+
+	result, err := a.transport.Submit(op)
+	if err != nil {
+		return nil, err
+	}
+	success, ok := result.(*HandoverClusterOK)
+	if ok {
+		return success, nil
+	}
+	// unexpected success response
+	unexpectedSuccess := result.(*HandoverClusterDefault)
+	return nil, runtime.NewAPIError("unexpected success response: content available as default response in error", unexpectedSuccess, unexpectedSuccess.Code())
+}
+
+/*
 Info gets info about kubernikus
 */
 func (a *Client) Info(params *InfoParams, opts ...ClientOption) (*InfoOK, error) {
@@ -664,6 +750,46 @@ func (a *Client) TerminateCluster(params *TerminateClusterParams, authInfo runti
 	}
 	// unexpected success response
 	unexpectedSuccess := result.(*TerminateClusterDefault)
+	return nil, runtime.NewAPIError("unexpected success response: content available as default response in error", unexpectedSuccess, unexpectedSuccess.Code())
+}
+
+/*
+UnfreezeCluster starts the specified frozen cluster again
+
+Starts etcd and the control plane of a frozen cluster that was not handed over. The cluster goes from phase Unfreezing to Running.
+*/
+func (a *Client) UnfreezeCluster(params *UnfreezeClusterParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*UnfreezeClusterAccepted, error) {
+	// TODO: Validate the params before sending
+	if params == nil {
+		params = NewUnfreezeClusterParams()
+	}
+	op := &runtime.ClientOperation{
+		ID:                 "UnfreezeCluster",
+		Method:             "POST",
+		PathPattern:        "/api/v1/clusters/{name}/unfreeze",
+		ProducesMediaTypes: []string{"application/json"},
+		ConsumesMediaTypes: []string{"application/json"},
+		Schemes:            []string{"https"},
+		Params:             params,
+		Reader:             &UnfreezeClusterReader{formats: a.formats},
+		AuthInfo:           authInfo,
+		Context:            params.Context,
+		Client:             params.HTTPClient,
+	}
+	for _, opt := range opts {
+		opt(op)
+	}
+
+	result, err := a.transport.Submit(op)
+	if err != nil {
+		return nil, err
+	}
+	success, ok := result.(*UnfreezeClusterAccepted)
+	if ok {
+		return success, nil
+	}
+	// unexpected success response
+	unexpectedSuccess := result.(*UnfreezeClusterDefault)
 	return nil, runtime.NewAPIError("unexpected success response: content available as default response in error", unexpectedSuccess, unexpectedSuccess.Code())
 }
 

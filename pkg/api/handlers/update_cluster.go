@@ -31,6 +31,12 @@ func (d *updateCluster) Handle(params operations.UpdateClusterParams, principal 
 	}
 
 	kluster, err := editCluster(d.Kubernikus.KubernikusV1().Klusters(d.Namespace), principal, params.Name, func(kluster *v1.Kluster) error {
+		// A spec change would undo a freeze: a new version upgrades the control plane,
+		// a pool size starts nodes without one.
+		if kluster.InFreeze() {
+			return apierrors.NewBadRequest(fmt.Sprintf("Cluster can't be changed in state %s", kluster.Status.Phase))
+		}
+
 		// ensure audit value reaches the spec so it
 		// can be considered when upgrading the kluster
 		kluster.Spec.Audit = params.Body.Spec.Audit

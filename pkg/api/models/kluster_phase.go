@@ -44,6 +44,15 @@ const (
 
 	// KlusterPhaseTerminating captures enum value "Terminating"
 	KlusterPhaseTerminating KlusterPhase = "Terminating"
+
+	// KlusterPhaseFreezing captures enum value "Freezing"
+	KlusterPhaseFreezing KlusterPhase = "Freezing"
+
+	// KlusterPhaseFrozen captures enum value "Frozen"
+	KlusterPhaseFrozen KlusterPhase = "Frozen"
+
+	// KlusterPhaseUnfreezing captures enum value "Unfreezing"
+	KlusterPhaseUnfreezing KlusterPhase = "Unfreezing"
 )
 
 // for schema
@@ -51,7 +60,7 @@ var klusterPhaseEnum []interface{}
 
 func init() {
 	var res []KlusterPhase
-	if err := json.Unmarshal([]byte(`["Pending","Creating","Running","Upgrading","Terminating"]`), &res); err != nil {
+	if err := json.Unmarshal([]byte(`["Pending","Creating","Running","Upgrading","Terminating","Freezing","Frozen","Unfreezing"]`), &res); err != nil {
 		panic(err)
 	}
 	for _, v := range res {

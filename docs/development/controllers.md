@@ -33,6 +33,11 @@ progresses in the background. Without double checking directly in OpenStack,
 the `deboriter` can't tell when the deletion is completed. Here we assume
 a fixed time, like 2 minutes, and hope for the best. 
 
+A Kluster that was handed over to another control plane (see [Freezing a
+Kluster](#freezing-a-kluster)) is the exception: its volumes, load balancers
+and volume snapshots now belong to the new cluster. The `deorbiter` deletes
+none of them and only removes its finalizer.
+
 
 Route garbage collector
 -----------------------
@@ -257,3 +262,50 @@ Workarounds:
 Migration controller
 --------------------
 The migration controller continuously applies pending migrations to all klusters. It does so by checking if `Status.SpecVersion` reflects the latest known version (See https://github.com/sapcc/kubernikus/blob/master/pkg/util/migration/migration.go). If a kluster is not up to date it will try to migrate the Kluster the current version. See `migrations.md` for more details.
+
+Freezing a Kluster
+------------------
+A freeze stops a Kluster at a final etcd snapshot, so that the snapshot can be
+restored into another control plane. Three API calls drive it, each allowed
+for `kubernetes_admin`:
+
+* `POST /api/v1/clusters/{name}/freeze` sets the phase `Freezing`. The Kluster
+  must be `Running`, without pending migrations, with etcd backups in Swift,
+  and with every node pool scaled to 0 and no node left running.
+* `POST /api/v1/clusters/{name}/unfreeze` sets the phase `Unfreezing`, from
+  `Freezing` or `Frozen`, unless the Kluster was handed over.
+* `POST /api/v1/clusters/{name}/handover` marks a `Frozen` Kluster as handed
+  over (`status.freeze.handedOver`). This can't be undone.
+
+While a Kluster is `Freezing`, `Frozen` or `Unfreezing`, the API refuses
+updates, because a version change or a pool resize would undo the freeze. It
+also refuses the termination, except for a handed-over Kluster.
+
+`groundctl` freezes the Kluster in steps. Each step is derived from the live
+state, so that a failed or interrupted step is repeated:
+
+1. Wait until the Kluster has no nodes and no volume attachments left.
+2. Scale the control plane except etcd to 0: apiserver, dex, dashboard,
+   scheduler, controller manager, cloud controller manager and CSI. The
+   annotation `kubernikus.cloud.sap/frozen-replicas` keeps the replicas of
+   each deployment.
+3. Wait until their pods are gone and etcd is ready.
+4. Have the etcd backup sidecar take a full snapshot, and check that no delta
+   snapshot followed it.
+5. Record the snapshot in `status.freeze` (name, revision, Swift container,
+   time), then scale etcd to 0.
+6. Set the phase `Frozen` when the etcd pod is gone.
+
+While the freeze waits, or after an error, `status.freeze.message` says why.
+An unfreeze starts etcd first, then the rest of the control plane with the
+replicas from the annotations. When all of it is ready, it clears
+`status.freeze` and sets the phase `Running`. It also ends a freeze that
+hasn't finished.
+
+The `hammertime` and migration controllers leave these Klusters alone, so that
+nothing starts the control plane again. Pending migrations run after an
+unfreeze.
+
+A handed-over Kluster is deleted with the usual `DELETE`. The `deorbiter` then
+keeps its volumes, load balancers and volume snapshots, and the Swift
+container with the etcd backups stays, as for every Kluster.
