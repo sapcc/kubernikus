@@ -34,6 +34,9 @@ type KlusterStatus struct {
 	// dashboard
 	Dashboard string `json:"dashboard,omitempty"`
 
+	// freeze
+	Freeze *FreezeStatus `json:"freeze,omitempty"`
+
 	// migrations pending
 	MigrationsPending bool `json:"migrationsPending,omitempty"`
 
@@ -57,6 +60,10 @@ type KlusterStatus struct {
 func (m *KlusterStatus) Validate(formats strfmt.Registry) error {
 	var res []error
 
+	if err := m.validateFreeze(formats); err != nil {
+		res = append(res, err)
+	}
+
 	if err := m.validateNodePools(formats); err != nil {
 		res = append(res, err)
 	}
@@ -68,6 +75,25 @@ func (m *KlusterStatus) Validate(formats strfmt.Registry) error {
 	if len(res) > 0 {
 		return errors.CompositeValidationError(res...)
 	}
+	return nil
+}
+
+func (m *KlusterStatus) validateFreeze(formats strfmt.Registry) error {
+	if swag.IsZero(m.Freeze) { // not required
+		return nil
+	}
+
+	if m.Freeze != nil {
+		if err := m.Freeze.Validate(formats); err != nil {
+			if ve, ok := err.(*errors.Validation); ok {
+				return ve.ValidateName("freeze")
+			} else if ce, ok := err.(*errors.CompositeError); ok {
+				return ce.ValidateName("freeze")
+			}
+			return err
+		}
+	}
+
 	return nil
 }
 
@@ -113,6 +139,10 @@ func (m *KlusterStatus) validatePhase(formats strfmt.Registry) error {
 func (m *KlusterStatus) ContextValidate(ctx context.Context, formats strfmt.Registry) error {
 	var res []error
 
+	if err := m.contextValidateFreeze(ctx, formats); err != nil {
+		res = append(res, err)
+	}
+
 	if err := m.contextValidateNodePools(ctx, formats); err != nil {
 		res = append(res, err)
 	}
@@ -124,6 +154,22 @@ func (m *KlusterStatus) ContextValidate(ctx context.Context, formats strfmt.Regi
 	if len(res) > 0 {
 		return errors.CompositeValidationError(res...)
 	}
+	return nil
+}
+
+func (m *KlusterStatus) contextValidateFreeze(ctx context.Context, formats strfmt.Registry) error {
+
+	if m.Freeze != nil {
+		if err := m.Freeze.ContextValidate(ctx, formats); err != nil {
+			if ve, ok := err.(*errors.Validation); ok {
+				return ve.ValidateName("freeze")
+			} else if ce, ok := err.(*errors.CompositeError); ok {
+				return ce.ValidateName("freeze")
+			}
+			return err
+		}
+	}
+
 	return nil
 }
 
