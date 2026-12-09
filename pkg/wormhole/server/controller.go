@@ -3,6 +3,7 @@ package server
 import (
 	"fmt"
 	"net"
+	"slices"
 	"sync"
 	"time"
 
@@ -19,7 +20,7 @@ import (
 
 type Controller struct {
 	nodes       informers.NodeInformer
-	tunnel      *guttle.Server
+	tunnel      routeTable
 	queue       workqueue.RateLimitingInterface // nolint: staticcheck
 	store       map[string][]route
 	storeMu     sync.RWMutex
@@ -28,6 +29,14 @@ type Controller struct {
 	serviceCIDR string
 
 	Logger log.Logger
+}
+
+// routeTable is the subset of *guttle.Server the controller uses.
+type routeTable interface {
+	AddClientRoute(cidr, identifier string) error
+	DeleteClientRoute(cidr, identifier string) error
+	AddRoute(cidr string) error
+	DeleteRoute(cidr string) error
 }
 
 type route struct {
@@ -191,7 +200,7 @@ func (c *Controller) addNode(key string, node *v1.Node) error {
 			"msg", "removing tunnel routes for node with empty spec.PodCIDR",
 			"node", identifier,
 		)
-		return c.syncRules()
+		return c.delNode(key)
 	}
 
 	c.Logger.Log(
@@ -204,36 +213,63 @@ func (c *Controller) addNode(key string, node *v1.Node) error {
 	}
 	nodeCIDR := ip.String() + "/32"
 
-	if err := c.tunnel.AddClientRoute(podCIDR, identifier); err != nil {
-		return err
+	routes := []route{
+		{cidr: podCIDR, identifier: identifier},
+		{cidr: nodeCIDR, identifier: identifier},
 	}
-	c.storeRoute(key, route{cidr: podCIDR, identifier: identifier})
-	if err := c.tunnel.AddRoute(podCIDR); err != nil {
-		return err
-	}
-	if err := c.tunnel.AddClientRoute(nodeCIDR, identifier); err != nil {
-		return err
-	}
-	c.storeRoute(key, route{cidr: nodeCIDR, identifier: identifier})
-	if err := c.tunnel.AddRoute(nodeCIDR); err != nil {
+	if err := c.replaceRoutes(key, routes); err != nil {
 		return err
 	}
 
 	return c.syncRules()
 }
 
-func (c *Controller) storeRoute(key string, r route) {
+// replaceRoutes swaps the tunnel routes of key for routes. On error the
+// tunnel and the store keep the previous routes of key.
+func (c *Controller) replaceRoutes(key string, routes []route) error {
 	c.storeMu.Lock()
 	defer c.storeMu.Unlock()
-	c.store[key] = append(c.store[key], r)
+
+	old := c.store[key]
+	for i, r := range routes {
+		if err := c.addTunnelRoute(r); err != nil {
+			for _, added := range routes[:i] {
+				if !slices.Contains(old, added) {
+					c.deleteTunnelRoute(added)
+				}
+			}
+			return err
+		}
+	}
+	for _, r := range old {
+		if !slices.Contains(routes, r) {
+			c.deleteTunnelRoute(r)
+		}
+	}
+	c.store[key] = routes
+	return nil
+}
+
+func (c *Controller) addTunnelRoute(r route) error {
+	if err := c.tunnel.AddClientRoute(r.cidr, r.identifier); err != nil {
+		return err
+	}
+	if err := c.tunnel.AddRoute(r.cidr); err != nil {
+		c.tunnel.DeleteClientRoute(r.cidr, r.identifier)
+		return err
+	}
+	return nil
+}
+
+func (c *Controller) deleteTunnelRoute(r route) {
+	c.tunnel.DeleteClientRoute(r.cidr, r.identifier)
+	c.tunnel.DeleteRoute(r.cidr)
 }
 
 func (c *Controller) delNode(key string) error {
 	c.storeMu.Lock()
-	routes := c.store[key]
-	for _, route := range routes {
-		c.tunnel.DeleteClientRoute(route.cidr, route.identifier)
-		c.tunnel.DeleteRoute(route.cidr)
+	for _, r := range c.store[key] {
+		c.deleteTunnelRoute(r)
 	}
 	delete(c.store, key)
 	c.storeMu.Unlock()
