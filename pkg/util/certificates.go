@@ -419,6 +419,7 @@ func loadOrCreateCA(kluster *v1.Kluster, name string, cert, key *string, rotate 
 
 	var existingKey *rsa.PrivateKey
 	var existingSubject []byte
+	var existingSKI []byte
 
 	if rotate && *cert != "" && *key != "" {
 		// Parse existing key and subject so the rotated CA keeps the same
@@ -442,9 +443,10 @@ func loadOrCreateCA(kluster *v1.Kluster, name string, cert, key *string, rotate 
 			return nil, fmt.Errorf("failed to parse existing CA cert for %s: %s", name, err)
 		}
 		existingSubject = caCert.RawSubject
+		existingSKI = caCert.SubjectKeyId
 	}
 
-	caBundle, err := createCA(kluster.Name, name, existingKey, existingSubject)
+	caBundle, err := createCA(kluster.Name, name, existingKey, existingSubject, existingSKI)
 	if err != nil {
 		return nil, err
 	}
@@ -555,7 +557,7 @@ func ensureServerCertificate(ca *Bundle, cn string, dnsNames []string, ips []net
 	return nil
 }
 
-func createCA(klusterName, name string, existingKey *rsa.PrivateKey, existingSubject []byte) (*Bundle, error) {
+func createCA(klusterName, name string, existingKey *rsa.PrivateKey, existingSubject, existingSKI []byte) (*Bundle, error) {
 	var privateKey *rsa.PrivateKey
 	var err error
 
@@ -585,9 +587,17 @@ func createCA(klusterName, name string, existingKey *rsa.PrivateKey, existingSub
 		tmpl.RawSubject = existingSubject
 	}
 
-	// Go auto-populates SubjectKeyId from the public key hash. Reusing existingKey
-	// therefore preserves SubjectKeyId, which keeps AuthorityKeyId on existing leaf
-	// certs valid — nodes and services stay healthy without cert replacement.
+	// Preserve the existing CA's SubjectKeyId verbatim when rotating. Go derives
+	// a SubjectKeyId whose algorithm differs from what older Go versions (and
+	// external tooling) used, so relying on auto-derivation would emit a
+	// different SubjectKeyId even for the same key. That breaks strict verifiers
+	// (OpenSSL/Python) which match a leaf's AuthorityKeyId against the issuer's
+	// SubjectKeyId: the old CA cert clients still trust would no longer be
+	// accepted as the issuer. Carrying the bytes forward keeps the chain intact.
+	if len(existingSKI) > 0 {
+		tmpl.SubjectKeyId = existingSKI
+	}
+
 	certDERBytes, err := x509.CreateCertificate(cryptorand.Reader, &tmpl, &tmpl, privateKey.Public(), privateKey)
 	if err != nil {
 		return nil, fmt.Errorf("failed to create certificate for %s CA: %s", name, err)
