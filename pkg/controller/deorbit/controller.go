@@ -9,6 +9,7 @@ import (
 	"github.com/gophercloud/gophercloud"
 	"github.com/gophercloud/gophercloud/openstack"
 	"github.com/prometheus/client_golang/prometheus"
+	api_v1 "k8s.io/api/core/v1"
 	"k8s.io/apimachinery/pkg/api/errors"
 	"k8s.io/client-go/tools/record"
 
@@ -32,6 +33,8 @@ func init() {
 
 const (
 	DeorbiterFinalizer = "deorbiter"
+	// Event reason when the deorbiter skips the clean-up of a handed-over kluster
+	HandedOverReason = "HandedOver"
 
 	// The longest time a single worker will be blocked, while waiting for the clean
 	// up of OpenStack resources. After this timeout, deorbiting will be queued again.
@@ -83,6 +86,12 @@ func (d *DeorbitReconciler) Reconcile(kluster *v1.Kluster) (bool, error) {
 			return false, nil
 		}
 		if kluster.HasFinalizer(DeorbiterFinalizer) {
+			// The volumes, load balancers and volume snapshots of a handed-over kluster
+			// are used by another control plane now: leave them in place.
+			if kluster.HandedOver() {
+				d.Recorder.Event(kluster, api_v1.EventTypeNormal, HandedOverReason, "Kluster was handed over: its volumes, load balancers and volume snapshots are kept")
+				return false, util.EnsureFinalizerRemoved(d.Clients.Kubernikus.KubernikusV1(), d.klusterInformer.Lister(), kluster, DeorbiterFinalizer)
+			}
 			if err := d.deorbit(kluster); err != nil {
 				return false, err
 			}

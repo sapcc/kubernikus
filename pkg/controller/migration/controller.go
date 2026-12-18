@@ -34,6 +34,12 @@ func NewController(threadiness int, factories config.Factories, clients config.C
 }
 
 func (mr *MigrationReconciler) Reconcile(kluster *v1.Kluster) (bool, error) {
+	// Migrations can need the kluster's apiserver, which is down while the kluster is frozen
+	// or handed over. A failed migration would disable groundctl and launchctl, even for a
+	// termination. Pending migrations run after an unfreeze.
+	if kluster.InFreeze() || kluster.HandedOver() {
+		return false, nil
+	}
 
 	//We only care about klusters with pending migrations
 	if !migration.MigrationsPending(kluster) {

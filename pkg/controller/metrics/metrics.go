@@ -24,6 +24,9 @@ var klusterPhases = []models.KlusterPhase{
 	models.KlusterPhaseRunning,
 	models.KlusterPhaseUpgrading,
 	models.KlusterPhaseTerminating,
+	models.KlusterPhaseFreezing,
+	models.KlusterPhaseFrozen,
+	models.KlusterPhaseUnfreezing,
 }
 
 var klusterBootDurationSummary = prometheus.NewSummaryVec(

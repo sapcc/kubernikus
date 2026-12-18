@@ -260,6 +260,60 @@ func init() {
         }
       ]
     },
+    "/api/v1/clusters/{name}/freeze": {
+      "post": {
+        "description": "Takes a final full etcd snapshot of a running cluster without nodes and scales its control plane and etcd to zero. The cluster goes from phase Freezing to Frozen, and status.freeze records the snapshot.",
+        "summary": "Stop the specified cluster at a final etcd snapshot",
+        "operationId": "FreezeCluster",
+        "responses": {
+          "202": {
+            "description": "Accepted",
+            "schema": {
+              "$ref": "#/definitions/Kluster"
+            }
+          },
+          "default": {
+            "$ref": "#/responses/errorResponse"
+          }
+        }
+      },
+      "parameters": [
+        {
+          "uniqueItems": true,
+          "type": "string",
+          "name": "name",
+          "in": "path",
+          "required": true
+        }
+      ]
+    },
+    "/api/v1/clusters/{name}/handover": {
+      "post": {
+        "description": "Marks a frozen cluster as handed over to another control plane. This can't be undone: the cluster can no longer be unfrozen, and terminating it keeps its volumes, load balancers and volume snapshots.",
+        "summary": "Mark the specified frozen cluster as handed over",
+        "operationId": "HandoverCluster",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "schema": {
+              "$ref": "#/definitions/Kluster"
+            }
+          },
+          "default": {
+            "$ref": "#/responses/errorResponse"
+          }
+        }
+      },
+      "parameters": [
+        {
+          "uniqueItems": true,
+          "type": "string",
+          "name": "name",
+          "in": "path",
+          "required": true
+        }
+      ]
+    },
     "/api/v1/clusters/{name}/info": {
       "get": {
         "summary": "Get user specific info about the cluster",
@@ -295,6 +349,33 @@ func init() {
             "description": "OK",
             "schema": {
               "$ref": "#/definitions/KubeadmSecret"
+            }
+          },
+          "default": {
+            "$ref": "#/responses/errorResponse"
+          }
+        }
+      },
+      "parameters": [
+        {
+          "uniqueItems": true,
+          "type": "string",
+          "name": "name",
+          "in": "path",
+          "required": true
+        }
+      ]
+    },
+    "/api/v1/clusters/{name}/unfreeze": {
+      "post": {
+        "description": "Starts etcd and the control plane of a frozen cluster that was not handed over. The cluster goes from phase Unfreezing to Running.",
+        "summary": "Start the specified frozen cluster again",
+        "operationId": "UnfreezeCluster",
+        "responses": {
+          "202": {
+            "description": "Accepted",
+            "schema": {
+              "$ref": "#/definitions/Kluster"
             }
           },
           "default": {
@@ -516,6 +597,37 @@ func init() {
         }
       }
     },
+    "FreezeStatus": {
+      "description": "final etcd snapshot of a frozen cluster",
+      "type": "object",
+      "properties": {
+        "container": {
+          "description": "Swift container that holds the snapshot",
+          "type": "string"
+        },
+        "handedOver": {
+          "description": "the cluster was handed over to another control plane; it can't be unfrozen, and terminating it keeps its volumes, load balancers and volume snapshots",
+          "type": "boolean"
+        },
+        "message": {
+          "description": "what the freeze waits for, or its last error",
+          "type": "string"
+        },
+        "revision": {
+          "description": "etcd revision of the final snapshot",
+          "type": "integer",
+          "format": "int64"
+        },
+        "snapshot": {
+          "description": "name of the final full etcd snapshot",
+          "type": "string"
+        },
+        "takenAt": {
+          "description": "time the final snapshot was taken (RFC 3339)",
+          "type": "string"
+        }
+      }
+    },
     "Info": {
       "properties": {
         "availableClusterVersions": {
@@ -604,7 +716,10 @@ func init() {
         "Creating",
         "Running",
         "Upgrading",
-        "Terminating"
+        "Terminating",
+        "Freezing",
+        "Frozen",
+        "Unfreezing"
       ]
     },
     "KlusterSpec": {
@@ -738,6 +853,9 @@ func init() {
         },
         "dashboard": {
           "type": "string"
+        },
+        "freeze": {
+          "$ref": "#/definitions/FreezeStatus"
         },
         "migrationsPending": {
           "type": "boolean"
@@ -1418,6 +1536,66 @@ func init() {
         }
       ]
     },
+    "/api/v1/clusters/{name}/freeze": {
+      "post": {
+        "description": "Takes a final full etcd snapshot of a running cluster without nodes and scales its control plane and etcd to zero. The cluster goes from phase Freezing to Frozen, and status.freeze records the snapshot.",
+        "summary": "Stop the specified cluster at a final etcd snapshot",
+        "operationId": "FreezeCluster",
+        "responses": {
+          "202": {
+            "description": "Accepted",
+            "schema": {
+              "$ref": "#/definitions/Kluster"
+            }
+          },
+          "default": {
+            "description": "Error",
+            "schema": {
+              "$ref": "#/definitions/error"
+            }
+          }
+        }
+      },
+      "parameters": [
+        {
+          "uniqueItems": true,
+          "type": "string",
+          "name": "name",
+          "in": "path",
+          "required": true
+        }
+      ]
+    },
+    "/api/v1/clusters/{name}/handover": {
+      "post": {
+        "description": "Marks a frozen cluster as handed over to another control plane. This can't be undone: the cluster can no longer be unfrozen, and terminating it keeps its volumes, load balancers and volume snapshots.",
+        "summary": "Mark the specified frozen cluster as handed over",
+        "operationId": "HandoverCluster",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "schema": {
+              "$ref": "#/definitions/Kluster"
+            }
+          },
+          "default": {
+            "description": "Error",
+            "schema": {
+              "$ref": "#/definitions/error"
+            }
+          }
+        }
+      },
+      "parameters": [
+        {
+          "uniqueItems": true,
+          "type": "string",
+          "name": "name",
+          "in": "path",
+          "required": true
+        }
+      ]
+    },
     "/api/v1/clusters/{name}/info": {
       "get": {
         "summary": "Get user specific info about the cluster",
@@ -1456,6 +1634,36 @@ func init() {
             "description": "OK",
             "schema": {
               "$ref": "#/definitions/KubeadmSecret"
+            }
+          },
+          "default": {
+            "description": "Error",
+            "schema": {
+              "$ref": "#/definitions/error"
+            }
+          }
+        }
+      },
+      "parameters": [
+        {
+          "uniqueItems": true,
+          "type": "string",
+          "name": "name",
+          "in": "path",
+          "required": true
+        }
+      ]
+    },
+    "/api/v1/clusters/{name}/unfreeze": {
+      "post": {
+        "description": "Starts etcd and the control plane of a frozen cluster that was not handed over. The cluster goes from phase Unfreezing to Running.",
+        "summary": "Start the specified frozen cluster again",
+        "operationId": "UnfreezeCluster",
+        "responses": {
+          "202": {
+            "description": "Accepted",
+            "schema": {
+              "$ref": "#/definitions/Kluster"
             }
           },
           "default": {
@@ -1673,6 +1881,37 @@ func init() {
         }
       }
     },
+    "FreezeStatus": {
+      "description": "final etcd snapshot of a frozen cluster",
+      "type": "object",
+      "properties": {
+        "container": {
+          "description": "Swift container that holds the snapshot",
+          "type": "string"
+        },
+        "handedOver": {
+          "description": "the cluster was handed over to another control plane; it can't be unfrozen, and terminating it keeps its volumes, load balancers and volume snapshots",
+          "type": "boolean"
+        },
+        "message": {
+          "description": "what the freeze waits for, or its last error",
+          "type": "string"
+        },
+        "revision": {
+          "description": "etcd revision of the final snapshot",
+          "type": "integer",
+          "format": "int64"
+        },
+        "snapshot": {
+          "description": "name of the final full etcd snapshot",
+          "type": "string"
+        },
+        "takenAt": {
+          "description": "time the final snapshot was taken (RFC 3339)",
+          "type": "string"
+        }
+      }
+    },
     "Info": {
       "properties": {
         "availableClusterVersions": {
@@ -1738,7 +1977,10 @@ func init() {
         "Creating",
         "Running",
         "Upgrading",
-        "Terminating"
+        "Terminating",
+        "Freezing",
+        "Frozen",
+        "Unfreezing"
       ]
     },
     "KlusterSpec": {
@@ -1872,6 +2114,9 @@ func init() {
         },
         "dashboard": {
           "type": "string"
+        },
+        "freeze": {
+          "$ref": "#/definitions/FreezeStatus"
         },
         "migrationsPending": {
           "type": "boolean"

@@ -36,11 +36,21 @@ func (d *terminateCluster) Handle(params operations.TerminateClusterParams, prin
 	}
 
 	_, err = editCluster(klusterInterface, principal, params.Name, func(kluster *v1.Kluster) error {
+		switch kluster.Status.Phase {
+		case models.KlusterPhaseFreezing, models.KlusterPhaseUnfreezing:
+			return newConflict("Cluster can't be terminated in state %s", kluster.Status.Phase)
+		case models.KlusterPhaseFrozen:
+			// Without a running apiserver the deorbiter can't clean up the cluster's
+			// volumes and load balancers. Only a handed-over cluster leaves them in place.
+			if !kluster.HandedOver() {
+				return newConflict("A frozen cluster can be terminated only after a handover; unfreeze it to terminate it with its volumes and load balancers")
+			}
+		}
 		kluster.Status.Phase = models.KlusterPhaseTerminating
 		return nil
 	})
 	if err != nil {
-		return NewErrorResponse(&operations.TerminateClusterDefault{}, 500, "%s", err)
+		return errorResponseFor(&operations.TerminateClusterDefault{}, err)
 	}
 
 	// This issues a delete request for the Kluster CRD

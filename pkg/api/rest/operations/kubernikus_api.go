@@ -47,6 +47,9 @@ func NewKubernikusAPI(spec *loads.Document) *KubernikusAPI {
 		CreateClusterHandler: CreateClusterHandlerFunc(func(params CreateClusterParams, principal *models.Principal) middleware.Responder {
 			return middleware.NotImplemented("operation CreateCluster has not yet been implemented")
 		}),
+		FreezeClusterHandler: FreezeClusterHandlerFunc(func(params FreezeClusterParams, principal *models.Principal) middleware.Responder {
+			return middleware.NotImplemented("operation FreezeCluster has not yet been implemented")
+		}),
 		GetAuthCallbackHandler: GetAuthCallbackHandlerFunc(func(params GetAuthCallbackParams) middleware.Responder {
 			return middleware.NotImplemented("operation GetAuthCallback has not yet been implemented")
 		}),
@@ -77,6 +80,9 @@ func NewKubernikusAPI(spec *loads.Document) *KubernikusAPI {
 		GetOpenstackMetadataHandler: GetOpenstackMetadataHandlerFunc(func(params GetOpenstackMetadataParams, principal *models.Principal) middleware.Responder {
 			return middleware.NotImplemented("operation GetOpenstackMetadata has not yet been implemented")
 		}),
+		HandoverClusterHandler: HandoverClusterHandlerFunc(func(params HandoverClusterParams, principal *models.Principal) middleware.Responder {
+			return middleware.NotImplemented("operation HandoverCluster has not yet been implemented")
+		}),
 		InfoHandler: InfoHandlerFunc(func(params InfoParams) middleware.Responder {
 			return middleware.NotImplemented("operation Info has not yet been implemented")
 		}),
@@ -91,6 +97,9 @@ func NewKubernikusAPI(spec *loads.Document) *KubernikusAPI {
 		}),
 		TerminateClusterHandler: TerminateClusterHandlerFunc(func(params TerminateClusterParams, principal *models.Principal) middleware.Responder {
 			return middleware.NotImplemented("operation TerminateCluster has not yet been implemented")
+		}),
+		UnfreezeClusterHandler: UnfreezeClusterHandlerFunc(func(params UnfreezeClusterParams, principal *models.Principal) middleware.Responder {
+			return middleware.NotImplemented("operation UnfreezeCluster has not yet been implemented")
 		}),
 		UpdateClusterHandler: UpdateClusterHandlerFunc(func(params UpdateClusterParams, principal *models.Principal) middleware.Responder {
 			return middleware.NotImplemented("operation UpdateCluster has not yet been implemented")
@@ -154,6 +163,8 @@ type KubernikusAPI struct {
 
 	// CreateClusterHandler sets the operation handler for the create cluster operation
 	CreateClusterHandler CreateClusterHandler
+	// FreezeClusterHandler sets the operation handler for the freeze cluster operation
+	FreezeClusterHandler FreezeClusterHandler
 	// GetAuthCallbackHandler sets the operation handler for the get auth callback operation
 	GetAuthCallbackHandler GetAuthCallbackHandler
 	// GetAuthLoginHandler sets the operation handler for the get auth login operation
@@ -174,6 +185,8 @@ type KubernikusAPI struct {
 	GetClusterValuesHandler GetClusterValuesHandler
 	// GetOpenstackMetadataHandler sets the operation handler for the get openstack metadata operation
 	GetOpenstackMetadataHandler GetOpenstackMetadataHandler
+	// HandoverClusterHandler sets the operation handler for the handover cluster operation
+	HandoverClusterHandler HandoverClusterHandler
 	// InfoHandler sets the operation handler for the info operation
 	InfoHandler InfoHandler
 	// ListAPIVersionsHandler sets the operation handler for the list API versions operation
@@ -184,6 +197,8 @@ type KubernikusAPI struct {
 	ShowClusterHandler ShowClusterHandler
 	// TerminateClusterHandler sets the operation handler for the terminate cluster operation
 	TerminateClusterHandler TerminateClusterHandler
+	// UnfreezeClusterHandler sets the operation handler for the unfreeze cluster operation
+	UnfreezeClusterHandler UnfreezeClusterHandler
 	// UpdateClusterHandler sets the operation handler for the update cluster operation
 	UpdateClusterHandler UpdateClusterHandler
 
@@ -273,6 +288,9 @@ func (o *KubernikusAPI) Validate() error {
 	if o.CreateClusterHandler == nil {
 		unregistered = append(unregistered, "CreateClusterHandler")
 	}
+	if o.FreezeClusterHandler == nil {
+		unregistered = append(unregistered, "FreezeClusterHandler")
+	}
 	if o.GetAuthCallbackHandler == nil {
 		unregistered = append(unregistered, "GetAuthCallbackHandler")
 	}
@@ -303,6 +321,9 @@ func (o *KubernikusAPI) Validate() error {
 	if o.GetOpenstackMetadataHandler == nil {
 		unregistered = append(unregistered, "GetOpenstackMetadataHandler")
 	}
+	if o.HandoverClusterHandler == nil {
+		unregistered = append(unregistered, "HandoverClusterHandler")
+	}
 	if o.InfoHandler == nil {
 		unregistered = append(unregistered, "InfoHandler")
 	}
@@ -317,6 +338,9 @@ func (o *KubernikusAPI) Validate() error {
 	}
 	if o.TerminateClusterHandler == nil {
 		unregistered = append(unregistered, "TerminateClusterHandler")
+	}
+	if o.UnfreezeClusterHandler == nil {
+		unregistered = append(unregistered, "UnfreezeClusterHandler")
 	}
 	if o.UpdateClusterHandler == nil {
 		unregistered = append(unregistered, "UpdateClusterHandler")
@@ -429,6 +453,10 @@ func (o *KubernikusAPI) initHandlerCache() {
 		o.handlers["POST"] = make(map[string]http.Handler)
 	}
 	o.handlers["POST"]["/api/v1/clusters"] = NewCreateCluster(o.context, o.CreateClusterHandler)
+	if o.handlers["POST"] == nil {
+		o.handlers["POST"] = make(map[string]http.Handler)
+	}
+	o.handlers["POST"]["/api/v1/clusters/{name}/freeze"] = NewFreezeCluster(o.context, o.FreezeClusterHandler)
 	if o.handlers["GET"] == nil {
 		o.handlers["GET"] = make(map[string]http.Handler)
 	}
@@ -469,6 +497,10 @@ func (o *KubernikusAPI) initHandlerCache() {
 		o.handlers["GET"] = make(map[string]http.Handler)
 	}
 	o.handlers["GET"]["/api/v1/openstack/metadata"] = NewGetOpenstackMetadata(o.context, o.GetOpenstackMetadataHandler)
+	if o.handlers["POST"] == nil {
+		o.handlers["POST"] = make(map[string]http.Handler)
+	}
+	o.handlers["POST"]["/api/v1/clusters/{name}/handover"] = NewHandoverCluster(o.context, o.HandoverClusterHandler)
 	if o.handlers["GET"] == nil {
 		o.handlers["GET"] = make(map[string]http.Handler)
 	}
@@ -489,6 +521,10 @@ func (o *KubernikusAPI) initHandlerCache() {
 		o.handlers["DELETE"] = make(map[string]http.Handler)
 	}
 	o.handlers["DELETE"]["/api/v1/clusters/{name}"] = NewTerminateCluster(o.context, o.TerminateClusterHandler)
+	if o.handlers["POST"] == nil {
+		o.handlers["POST"] = make(map[string]http.Handler)
+	}
+	o.handlers["POST"]["/api/v1/clusters/{name}/unfreeze"] = NewUnfreezeCluster(o.context, o.UnfreezeClusterHandler)
 	if o.handlers["PUT"] == nil {
 		o.handlers["PUT"] = make(map[string]http.Handler)
 	}

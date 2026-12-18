@@ -110,6 +110,22 @@ func (k *Kluster) TerminationProtection() bool {
 	return k.Annotations[TerminationProtectionAnnotationKey] != ""
 }
 
+// InFreeze reports whether the kluster is being frozen, is frozen or is being unfrozen.
+// Its control plane can be scaled down in these phases.
+func (k *Kluster) InFreeze() bool {
+	switch k.Status.Phase {
+	case models.KlusterPhaseFreezing, models.KlusterPhaseFrozen, models.KlusterPhaseUnfreezing:
+		return true
+	}
+	return false
+}
+
+// HandedOver reports whether the frozen kluster was handed over to another control plane.
+// Its volumes, load balancers and volume snapshots are used there now.
+func (k *Kluster) HandedOver() bool {
+	return k.Status.Freeze != nil && k.Status.Freeze.HandedOver
+}
+
 func (k *Kluster) KubeletServingCertificates() bool {
 	return strings.EqualFold(strings.TrimSpace(k.Annotations[KubeletServingCertificatesAnnotationKey]), "true")
 }

@@ -62,6 +62,11 @@ func (hc *hammertimeController) Reconcile(kluster *v1.Kluster) error {
 		return nil
 	}
 
+	// The control plane of a frozen or handed-over kluster stays scaled down
+	if kluster.InFreeze() || kluster.HandedOver() {
+		return nil
+	}
+
 	// stop hammertime during upgrades and termination or if explicitly disabled
 	if kluster.Status.Phase != models.KlusterPhaseRunning || util.DisabledValue(kluster.Annotations[HammertimeDisableAnnotation]) {
 		return hc.scaleDeployment(kluster, false, logger)

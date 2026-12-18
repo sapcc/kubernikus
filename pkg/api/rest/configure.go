@@ -78,6 +78,9 @@ func Configure(api *operations.KubernikusAPI, rt *apipkg.Runtime) error {
 	api.GetClusterEventsHandler = handlers.NewGetClusterEvents(rt)
 	api.GetClusterValuesHandler = handlers.NewGetClusterValues(rt)
 	api.GetClusterKubeadmSecretHandler = handlers.NewGetClusterKubeadmSecret(rt)
+	api.FreezeClusterHandler = handlers.NewFreezeCluster(rt)
+	api.UnfreezeClusterHandler = handlers.NewUnfreezeCluster(rt)
+	api.HandoverClusterHandler = handlers.NewHandoverCluster(rt)
 
 	api.ServerShutdown = func() {}
 
